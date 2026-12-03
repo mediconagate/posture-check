@@ -94,6 +94,19 @@ td.num span{display:block;font-family:var(--f-body);font-size:11px;color:var(--m
 .cam-shutter:active{background:#fff}
 .cam-shutter:focus-visible,.cam-pill:focus-visible{outline:3px solid #46E0FF;outline-offset:3px}
 .cam-flash{position:absolute;inset:0;background:#fff;opacity:.85}
+.rhythm{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--line);padding-top:12px}
+.rh-head{margin:0;font-size:12px;font-weight:700;letter-spacing:.1em;color:var(--accent)}
+.rh-row{display:grid;grid-template-columns:64px 1fr;gap:8px;align-items:start}
+.rh-when{font-size:12px;font-weight:700;color:var(--muted);padding-top:3px}
+.rh-main{display:flex;flex-direction:column;gap:6px;min-width:0}
+.rh-title{margin:0;font-size:15px;font-weight:700}
+.rh-title.good{color:var(--good)}.rh-title.warn{color:var(--warn)}
+.rh-bar{display:flex;height:24px;border-radius:6px;overflow:hidden;font-size:11px;font-weight:700}
+.rh-bar span{display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden}
+.rh-hip{background:#D94FA8;color:#fff}.rh-lum{background:#3FA866;color:#fff}
+.rh-desc{margin:0;font-size:13px;color:var(--muted)}
+.rh-empty{font-size:13px;color:var(--muted)}
+.rh-note{margin:0;font-size:11px;color:var(--muted)}
 .ai-status{margin:0;font-size:13px;font-weight:700;background:var(--accent-soft);color:var(--ink);border-radius:10px;padding:8px 12px}
 /* editor */
 .modal{position:fixed;inset:0;background:var(--bg);z-index:50;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -202,7 +215,7 @@ const POSES=[
   {id:"back",name:"後ろ",kind:"frontal",view:"back",tip:"真後ろから、全身がまっすぐ入るように"},
   {id:"right",name:"右横",kind:"side",tip:"右側面。くるぶしの真横から"},
   {id:"left",name:"左横",kind:"side",tip:"左側面。くるぶしの真横から"},
-  {id:"flex",name:"前屈",kind:"bend",fingertip:true,tip:"真横から。指先まで入るように"},
+  {id:"flex",name:"前屈",kind:"bend",rhythm:true,tip:"真横から。骨盤と腰が見える服で（ASIS・PSISにシールを貼ると正確）"},
   {id:"ext",name:"後屈",kind:"bend",tip:"真横から"}
 ];
 function pointDefs(p){
@@ -220,9 +233,9 @@ function pointDefs(p){
     {k:"ear",label:"耳",hint:"耳の穴"},{k:"sh",label:"肩",hint:"肩峰"},{k:"hip",label:"大転子",hint:"太ももの付け根の外側の出っ張り"},
     {k:"knee",label:"膝",hint:"膝の横の中心"},{k:"ank",label:"くるぶし",hint:"外くるぶしの少し前"},{k:"toe",label:"つま先",hint:"向いている方向を判定します"}
   ];
-  const a=[];
-  if(p.fingertip) a.push({k:"tip",label:"指先",hint:"中指の先"});
-  return a.concat([{k:"sh",label:"肩",hint:"肩峰"},{k:"hip",label:"大転子",hint:"太ももの付け根の外側"},{k:"knee",label:"膝",hint:"膝の横の中心"},{k:"ank",label:"くるぶし",hint:"外くるぶし"}]);
+  const a=[{k:"sh",label:"肩",hint:"肩峰"},{k:"hip",label:"大転子",hint:"太ももの付け根の外側"},{k:"knee",label:"膝",hint:"膝の横の中心"},{k:"ank",label:"くるぶし",hint:"外くるぶし"}];
+  if(p.rhythm) a.push({k:"asis",label:"上前腸骨棘（ASIS）",hint:"骨盤の前の出っ張り",manual:true},{k:"psis",label:"上後腸骨棘（PSIS）",hint:"仙骨の上、腰のくぼみの骨",manual:true},{k:"t12",label:"胸腰移行部（T12）",hint:"一番下の肋骨の高さの背骨",manual:true});
+  return a;
 }
 const DEG=180/Math.PI;
 const fmt=v=>(Math.round(Math.abs(v)*10)/10).toFixed(1);
@@ -267,21 +280,51 @@ function measure(p,pts){
     lean("hip","ank","骨盤の位置（大転子とくるぶし）","骨盤");
     lean("ear","ank","全体の傾き（耳とくるぶし）","全体");
   } else {
+    if(p.rhythm){
+      const r=rhythm(pts),est=r&&r.est?"（推定）":"";
+      out.push(r?{label:"骨盤の前傾（股関節の曲がり）",short:"股関節",val:r.pelvis,goal:"high",unit:"°",text:(r.pelvisOK?"使えている":"足りない")+est,anchor:"asis"}:{label:"骨盤の前傾（股関節の曲がり）",short:"股関節",val:null,goal:"high"});
+      out.push(r?{label:"腰椎の丸み（腰椎の曲がり）",short:"腰椎",val:r.lumbar,goal:"high",unit:"°",text:(r.lumbarOK?"使えている":"足りない")+est,anchor:"t12"}:{label:"腰椎の丸み（腰椎の曲がり）",short:"腰椎",val:null,goal:"high"});
+      out.push(r?{label:"股関節の分担（股関節：腰椎）",short:"分担",val:r.hipShare,goal:"info",unit:"%",text:"腰椎 "+Math.round(100-r.hipShare)+"%"}:{label:"股関節の分担（股関節：腰椎）",short:"分担",val:null,goal:"info"});
+    }
     if(has("sh","hip")){
       const deg=Math.atan2(Math.abs(pts.sh.x-pts.hip.x),pts.hip.y-pts.sh.y)*DEG; // 0 upright, 90 horizontal, >90 below hip
-      out.push({label:p.fingertip?"体幹の倒れ（前屈の深さ）":"体幹の反り（後屈の深さ）",short:"体幹",val:deg,goal:"high",unit:"°",text:"",anchor:"hip"});
-    } else out.push({label:p.fingertip?"体幹の倒れ（前屈の深さ）":"体幹の反り（後屈の深さ）",short:"体幹",val:null,goal:"high"});
-    if(p.fingertip){
-      if(has("tip","hip","ank")){
-        const leg=Math.abs(pts.ank.y-pts.hip.y)||1;
-        const v=(pts.ank.y-pts.tip.y)/leg*100;
-        out.push({label:"指先の高さ（くるぶしまで、脚の長さ比）",short:"指先",val:v,goal:"low",unit:"%",text:v<=0?"くるぶしより下":"くるぶしより上",anchor:"tip"});
-      } else out.push({label:"指先の高さ（くるぶしまで、脚の長さ比）",short:"指先",val:null,goal:"low"});
-    }
+      out.push({label:p.rhythm?"体幹全体の倒れ（前屈の深さ）":"体幹の反り（後屈の深さ）",short:"体幹",val:deg,goal:"high",unit:"°",text:"",anchor:p.rhythm?null:"hip"});
+    } else out.push({label:p.rhythm?"体幹全体の倒れ（前屈の深さ）":"体幹の反り（後屈の深さ）",short:"体幹",val:null,goal:"high"});
   }
   return out;
 }
+/* ---- lumbopelvic rhythm (前屈) ----
+   pelvis: ASIS-PSIS line tilt below horizontal (standing ≈ RH.pelvis0, anterior tilt +)
+   lumbar: chord PSIS→T12 measured against the pelvis' own "up" axis (standing lordosis ≈ negative, rounding +) */
+const RH={pelvis0:10,lumbar0:-10,pelvisOK:50,lumbarOK:15};
+function rhythm(pts){
+  if(!(pts.asis&&pts.psis&&pts.t12&&pts.sh&&pts.hip)) return null;
+  const f=Math.sign(pts.sh.x-pts.hip.x)||1; // forward = where the head goes in a forward bend
+  const vf=f*(pts.asis.x-pts.psis.x),vd=pts.asis.y-pts.psis.y;
+  const pelvis=Math.atan2(vd,vf)*DEG;
+  const uf=vd,ud=-vf; // pelvis "up" axis
+  const cf=f*(pts.t12.x-pts.psis.x),cd=pts.t12.y-pts.psis.y;
+  let lumbar=(Math.atan2(cf,-cd)-Math.atan2(uf,-ud))*DEG;
+  if(lumbar>180)lumbar-=360;if(lumbar<-180)lumbar+=360;
+  const pc=Math.max(0,pelvis-RH.pelvis0),lc=Math.max(0,lumbar-RH.lumbar0);
+  const hipShare=pc+lc>5?pc/(pc+lc)*100:50;
+  const pelvisOK=pelvis>=RH.pelvisOK,lumbarOK=lumbar>=RH.lumbarOK;
+  const est=!!(pts.asis.est||pts.psis.est||pts.t12.est);
+  return {pelvis,lumbar,hipShare,pelvisOK,lumbarOK,est};
+}
+const PATTERNS={
+  both:{cls:"good",t:"股関節と腰椎の両方が使えている",d:"腰椎骨盤リズムが保たれています。股関節と腰椎が分担して曲がっています。"},
+  hipOnly:{cls:"warn",t:"股関節は使えているが、腰椎が丸まらない",d:"腰が固まって、股関節だけで曲げています。腰椎の動きを出すのがポイントです。"},
+  lumbarOnly:{cls:"warn",t:"股関節が使えず、腰椎で曲げている",d:"骨盤が前に倒れず、腰を丸めて曲げています。腰に負担がかかりやすいパターンです。"},
+  none:{cls:"warn",t:"股関節も腰椎も使えていない",d:"どちらも動きが小さい状態です。股関節と腰椎の両方の動きを出していきます。"}
+};
+function rhythmPattern(pts){
+  const r=rhythm(pts);if(!r)return null;
+  const k=r.pelvisOK&&r.lumbarOK?"both":r.pelvisOK?"hipOnly":r.lumbarOK?"lumbarOnly":"none";
+  return Object.assign({key:k,est:r.est},PATTERNS[k]);
+}
 function judge(m,b,a){
+  if(m.goal==="info") return null;
   if(b==null||a==null) return null;
   let d;
   if(m.goal==="zero") d=Math.abs(b)-Math.abs(a);
@@ -318,13 +361,15 @@ function drawOverlay(ctx,p,pts,W,H,s){
     mids.forEach(m=>{ctx.beginPath();ctx.arc(m.x,m.y,r*0.7,0,7);ctx.fillStyle=C.plumb;ctx.fill();});
     ms.forEach(m=>{if(m.val==null||!m.a)return;const A=pts[m.a],B=pts[m.b];const right=Math.max(A.x,B.x);label(m.short+" "+fmt(m.val)+"°",right+r*2.2,(A.y+B.y)/2);});
   } else {
-    const order=p.kind==="side"?["ear","sh","hip","knee","ank"]:(p.fingertip?["tip","sh","hip","knee","ank"]:["sh","hip","knee","ank"]);
+    const order=p.kind==="side"?["ear","sh","hip","knee","ank"]:["sh","hip","knee","ank"];
     const base=p.kind==="side"?pts.ank:pts.hip;
     if(base) seg({x:base.x,y:0},{x:base.x,y:H},C.plumb,lw*0.8,dash);
     const seq=order.filter(k=>pts[k]).map(k=>pts[k]);
     for(let i=1;i<seq.length;i++) seg(seq[i-1],seq[i],C.line,lw);
     if(p.kind==="side"&&pts.ank&&pts.toe) seg(pts.ank,pts.toe,"rgba(255,255,255,.8)",lw*0.7);
-    Object.values(pts).forEach(dotAt);
+    if(p.rhythm&&pts.asis&&pts.psis){seg(pts.psis,pts.asis,"#FF7AD9",lw*1.2);}
+    if(p.rhythm&&pts.psis&&pts.t12){seg(pts.psis,pts.t12,"#7CF29A",lw*1.2);}
+    Object.values(pts).forEach(q=>{if(q.est){ctx.beginPath();ctx.arc(q.x,q.y,r*1.1,0,7);ctx.setLineDash([3*s,3*s]);ctx.lineWidth=Math.max(2,2*s);ctx.strokeStyle="#fff";ctx.stroke();ctx.setLineDash([]);}else dotAt(q);});
     const left=q=>q.x>W*0.55;
     ms.forEach(m=>{if(m.val==null||!m.anchor||!pts[m.anchor])return;const q=pts[m.anchor];const txt=m.short+" "+fmt(m.val)+m.unit;if(left(q))label(txt,q.x-r*2.2,q.y,"right");else label(txt,q.x+r*2.2,q.y);});
   }
@@ -383,7 +428,7 @@ function slotEl(p,which){
     const cv=annotated(p,slot);box.appendChild(cv);
     if(s.sample){const sb=document.createElement("span");sb.className="badge-sample";sb.textContent="見本";box.appendChild(sb);}
     const n=Object.keys(slot.pts).length,tot=pointDefs(p).length;
-    const eh=document.createElement("span");eh.className="edit-hint";eh.textContent=n<tot?"タップして印をつける "+n+"/"+tot:(slot.auto?"AIが配置・タップで調整":"タップして調整");box.appendChild(eh);
+    const eh=document.createElement("span");eh.className="edit-hint";const nEst=Object.values(slot.pts).filter(q=>q.est).length;eh.textContent=n<tot?"タップして印をつける "+n+"/"+tot:nEst?"骨盤・腰の"+nEst+"点を確認":(slot.auto?"AIが配置・タップで調整":"タップして調整");box.appendChild(eh);
     box.setAttribute("aria-label",(which==="before"?"ビフォー":"アフター")+"の印を編集");
     box.onclick=()=>openEditor(p,which);
   } else {
@@ -412,8 +457,30 @@ function renderCard(){
     body.appendChild(tr);
   });
   tb.appendChild(body);card.appendChild(tb);
+  if(p.rhythm) card.appendChild(rhythmBox(s));
 }
 function renderAll(){renderTabs();renderCard();}
+
+function rhythmBox(s){
+  const box=document.createElement("div");box.className="rhythm";
+  const h=document.createElement("p");h.className="rh-head";h.textContent="腰椎骨盤リズム";box.appendChild(h);
+  [["before","ビフォー"],["after","アフター"]].forEach(([w,wn])=>{
+    const r=rhythm(s[w].pts),pt=rhythmPattern(s[w].pts);
+    const row=document.createElement("div");row.className="rh-row";
+    const lab=document.createElement("span");lab.className="rh-when";lab.textContent=wn;row.appendChild(lab);
+    if(!pt){const t=document.createElement("span");t.className="rh-empty";t.textContent=s[w].src?"骨盤（ASIS・PSIS）と腰（T12）の印をつけると判定します":"写真なし";row.appendChild(t);box.appendChild(row);return;}
+    const main=document.createElement("div");main.className="rh-main";
+    const t=document.createElement("p");t.className="rh-title "+pt.cls;t.textContent=pt.t+(pt.est?"（推定の点を含む）":"");main.appendChild(t);
+    const bar=document.createElement("div");bar.className="rh-bar";bar.setAttribute("aria-label","股関節"+Math.round(r.hipShare)+"%、腰椎"+Math.round(100-r.hipShare)+"%");
+    const b1=document.createElement("span");b1.className="rh-hip";b1.style.width=r.hipShare+"%";b1.textContent=r.hipShare>=18?"股関節 "+Math.round(r.hipShare)+"%":"";
+    const b2=document.createElement("span");b2.className="rh-lum";b2.style.width=(100-r.hipShare)+"%";b2.textContent=100-r.hipShare>=18?"腰椎 "+Math.round(100-r.hipShare)+"%":"";
+    bar.appendChild(b1);bar.appendChild(b2);main.appendChild(bar);
+    const d=document.createElement("p");d.className="rh-desc";d.textContent=pt.d;main.appendChild(d);
+    row.appendChild(main);box.appendChild(row);
+  });
+  const n=document.createElement("p");n.className="rh-note";n.textContent="判定の目安：骨盤の前傾 "+RH.pelvisOK+"°以上で股関節が使えている、腰椎の丸み "+RH.lumbarOK+"°以上で腰椎が使えている。分担は立位（骨盤 "+RH.pelvis0+"°・腰椎 "+RH.lumbar0+"°）からの動きの割合です。";box.appendChild(n);
+  return box;
+}
 
 /* single pick */
 let pickTarget=null;
@@ -464,9 +531,17 @@ function toPts(p,lm,W,H){
   let M=vis(Ri)>=vis(Li)?Ri:Li;
   if(p.id==="right"&&vis(Ri)>vis(Li)*0.8)M=Ri;
   if(p.id==="left"&&vis(Li)>vis(Ri)*0.8)M=Li;
-  pointDefs(p).forEach(d=>{const q=P(M[d.k]);pts[d.k]={x:q.x,y:q.y};});
-  if(p.fingertip){const a=P(Ri.tip),b=P(Li.tip);const lo=a.y>b.y?a:b;pts.tip={x:lo.x,y:lo.y};}
+  pointDefs(p).forEach(d=>{if(d.manual||M[d.k]==null)return;const q=P(M[d.k]);pts[d.k]={x:q.x,y:q.y};});
+  if(p.rhythm) Object.assign(pts,estimateBack(pts));
   return pts;
+}
+function estimateBack(pts){
+  // rough first guess for ASIS / PSIS / T12 from the AI's hip, shoulder and knee; the practitioner confirms by tapping
+  const H=pts.hip,S=pts.sh,K=pts.knee;if(!H||!S||!K)return {};
+  const tx=S.x-H.x,ty=S.y-H.y,L=Math.hypot(tx,ty)||1,ux=tx/L,uy=ty/L;
+  let bx=-uy,by=ux;if(bx*(K.x-H.x)+by*(K.y-H.y)>0){bx=-bx;by=-by;} // back side = away from the thighs
+  const P=(a,b)=>({x:H.x+ux*L*a+bx*L*b,y:H.y+uy*L*a+by*L*b,est:true});
+  return {psis:P(0.16,0.13),asis:P(0.14,-0.1),t12:P(0.5,0.13)};
 }
 async function autoPlace(p,which,force){
   const slot=state.poses[p.id][which];if(!slot.src)return;
@@ -683,7 +758,7 @@ function openEditor(p,which){
   edDraw();
 }
 function closeEditor(){$("editor").hidden=true;document.body.style.overflow="";ed.p=null;renderAll();}
-function nextDef(){return pointDefs(ed.p).find(d=>!ed.slot.pts[d.k]);}
+function nextDef(){return pointDefs(ed.p).find(d=>!ed.slot.pts[d.k]||ed.slot.pts[d.k].est);}
 function scale(){const r=cv.getBoundingClientRect();return cv.width/(r.width||1);}
 function edDraw(){
   const s=scale(),W=cv.width,H=cv.height;
@@ -697,14 +772,15 @@ function edDraw(){
     cx.strokeStyle="#FF3D7F";cx.lineWidth=2*s;cx.beginPath();cx.moveTo(lx-R,ly);cx.lineTo(lx+R,ly);cx.moveTo(lx,ly-R);cx.lineTo(lx,ly+R);cx.stroke();cx.restore();
     cx.beginPath();cx.arc(lx,ly,R,0,7);cx.lineWidth=3*s;cx.strokeStyle="#fff";cx.stroke();
   }
-  const nd=nextDef(),defs=pointDefs(ed.p),n=defs.length-defs.filter(d=>!ed.slot.pts[d.k]).length;
-  $("edPrompt").innerHTML=nd?"次にタップ（"+(n+1)+"/"+defs.length+"）：<b>"+nd.label+"</b><small>"+nd.hint+"</small>":"<b>印がそろいました</b><small>点をドラッグすると位置を直せます。左上か右上に拡大鏡が出ます。</small>";
+  const nd=nextDef(),defs=pointDefs(ed.p),n=defs.length-defs.filter(d=>!ed.slot.pts[d.k]||ed.slot.pts[d.k].est).length;
+  $("edPrompt").innerHTML=nd?(ed.slot.pts[nd.k]&&ed.slot.pts[nd.k].est?"AIの推定（白い点線の丸）を確かめて、正しい位置をタップ：":"次にタップ（"+(n+1)+"/"+defs.length+"）：")+"<b>"+nd.label+"</b><small>"+nd.hint+"</small>":"<b>印がそろいました</b><small>点をドラッグすると位置を直せます。左上か右上に拡大鏡が出ます。</small>";
 }
 function toImg(e){const r=cv.getBoundingClientRect(),s=cv.width/r.width;return {x:(e.clientX-r.left)*s,y:(e.clientY-r.top)*s,cssX:e.clientX-r.left};}
 cv.addEventListener("pointerdown",e=>{
   if(!ed.p)return;e.preventDefault();cv.setPointerCapture(e.pointerId);
   const q=toImg(e),s=scale(),hit=30*s;let best=null,bd=hit;
   for(const [k,v] of Object.entries(ed.slot.pts)){const d=Math.hypot(v.x-q.x,v.y-q.y);if(d<bd){bd=d;best=k;}}
+  if(best&&ed.slot.pts[best].est){const v=ed.slot.pts[best];ed.slot.pts[best]={x:v.x,y:v.y};}
   if(!best){const nd=nextDef();if(!nd){ed.drag=null;return;}ed.slot.pts[nd.k]={x:q.x,y:q.y};best=nd.k;}
   ed.drag=best;ed.ptr=q;edDraw();
 });
@@ -730,10 +806,11 @@ $("makeOut").addEventListener("click",async()=>{
     const hs=ims.map(c=>c?Math.min(colW*c.height/c.width,colW*1.6):colW*4/3);
     const mb=measure(p,s.before.pts),ma=measure(p,s.after.pts);
     const ml=mb.map((m,i)=>({m,a:ma[i]})).filter(o=>o.m.val!=null||o.a.val!=null);
-    return {p,ims,h:Math.max(...hs),ml};
+    const pats=p.rhythm?["before","after"].map(w=>({pt:rhythmPattern(s[w].pts),r:rhythm(s[w].pts)})):null;
+    return {p,ims,h:Math.max(...hs),ml,pats};
   });
   let H=pad+120;
-  blocks.forEach(b=>{H+=56+34+b.h+16+b.ml.length*lineH+36;});
+  blocks.forEach(b=>{H+=56+34+b.h+16+b.ml.length*lineH+36+(b.pats?130:0);});
   H+=40;
   const c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");
   x.fillStyle="#F3F6F5";x.fillRect(0,0,W,H);
@@ -761,6 +838,18 @@ $("makeOut").addEventListener("click",async()=>{
       if(j){const col={good:["#DFF2E5","#1D7A3E"],flat:["#E8EDEC","#5F7275"],warn:["#F8E8D9","#A0561A"]}[j.cls];x.font="700 18px "+FF;const pw=x.measureText(j.t).width+24;x.fillStyle=col[0];x.beginPath();if(x.roundRect)x.roundRect(W-pad-pw,y+2,pw,30,15);else x.rect(W-pad-pw,y+2,pw,30);x.fill();x.fillStyle=col[1];x.fillText(j.t,W-pad-pw+12,y+7);}
       y+=lineH;
     });
+    if(b.pats){
+      y+=8;x.fillStyle="#0E6B61";x.font="700 20px "+FF;x.fillText("腰椎骨盤リズム",pad,y);y+=32;
+      b.pats.forEach(({pt,r},i)=>{
+        x.font="700 20px "+FF;x.fillStyle="#5F7275";x.fillText(i?"アフター":"ビフォー",pad,y+4);
+        if(!pt){x.font="500 20px "+FF;x.fillText("—",pad+120,y+4);y+=44;return;}
+        x.fillStyle=pt.cls==="good"?"#1D7A3E":"#A0561A";x.font="700 22px "+FF;x.fillText(pt.t,pad+120,y+2);
+        const bx=pad+760,bw=W-pad-bx,hw=bw*r.hipShare/100;
+        x.fillStyle="#D94FA8";x.fillRect(bx,y,hw,30);x.fillStyle="#3FA866";x.fillRect(bx+hw,y,bw-hw,30);
+        x.fillStyle="#fff";x.font="700 16px "+FF;if(r.hipShare>=20)x.fillText("股関節"+Math.round(r.hipShare)+"%",bx+8,y+6);if(r.hipShare<=80)x.fillText("腰椎"+Math.round(100-r.hipShare)+"%",bx+hw+8,y+6);
+        y+=44;
+      });
+    }
     y+=36;
   });
   $("outImg").src=c.toDataURL("image/jpeg",0.9);
